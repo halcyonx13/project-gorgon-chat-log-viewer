@@ -1,0 +1,10 @@
+/target
+
+# Personal chat logs used for local testing: never publish these.
+/ChatLogs
+*.log
+GorgonSettings*.txt
+
+# Game screenshots used as references (they show other players' chat).
+/chat-appearance.png
+/chat-tab-editor.png
