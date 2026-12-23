@@ -5,9 +5,35 @@ A fast, native chat log viewer for [Project Gorgon](https://projectgorgon.com), 
 in-game chat (your colours, your chat tabs) and handles years of logs: 1.4 million lines load in under
 a second and global search takes a few milliseconds.
 
-![The chat page, with tabs, area changes and coloured channels](docs/screenshot.png)
-
 This is an unofficial fan project, not affiliated with Elder Game.
+
+## Screenshots
+
+### Main chat log view
+
+![The chat page, with chat tabs, coloured channels and the right-click menu for a message](readme-screenshot-1-main-chat-view.png)
+
+- **Looks like your game:** your own chat tabs and channel colours, imported from the game's settings.
+- **Right-click any message** to see everything that player has said, highlight or hide them, bookmark the message, or
+  find it in the original log file.
+- **Know where and when:** the bar above the chat shows the area you were in and how long ago a message was written.
+
+### Automatic drop rate calculator
+
+![The drop rates page, with a farming session selected and its report below](readme-screenshot-2-drop-rates.png)
+
+- **Finds your farming sessions for you:** pick an item, then click one of the sessions detected in your logs.
+- **Drop rates at a glance:** items per minute and per hour, with a timeline and a chart of when each one dropped.
+- **See what you fought:** every enemy type with its count, the areas you fought in, and a text report to copy and share.
+
+### Combat log viewer
+
+![The combat page, with aligned columns, totals and event type filters](readme-screenshot-3-combat-log.png)
+
+- **Easy to scan:** aligned, colour-coded columns for the source, ability, target, health, armour and power, with crits
+  and fatalities marked.
+- **Totals along the top:** damage dealt and taken, kills, crits and health recovered. Click your biggest hit to jump to it.
+- **Focus on what matters:** choose which event types to show, or right-click a line to dim every other enemy or ability.
 
 ## Download
 
