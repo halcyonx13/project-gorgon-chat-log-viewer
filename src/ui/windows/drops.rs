@@ -7,6 +7,7 @@ use crate::model::items::ItemDb;
 use crate::model::store::LogStore;
 use crate::ui::{fonts, style};
 use crate::util::time::{self, TimeFmt};
+use egui::text::{LayoutJob, TextFormat};
 use egui::{Align2, Color32, CornerRadius, FontId, Key, Pos2, Rect, RichText, Sense, Stroke, pos2, vec2};
 use std::collections::HashMap;
 
@@ -641,49 +642,81 @@ impl App {
         }
     }
 
+    /// The item being reported on: icon and name, centred.
+    fn drop_title_ui(&mut self, ui: &mut egui::Ui, item: &str, icon: Option<u32>) {
+        const ICON: f32 = 52.0;
+        const GAP: f32 = 14.0;
+        let th = style::t();
+        let avail = ui.available_width();
+        let mut job = LayoutJob::simple(item.to_string(), fonts::ui_bold(32.0), th.heading, avail - ICON - GAP);
+        job.wrap.max_rows = 1;
+        let name = ui.painter().layout_job(job);
+        let (row, _) = ui.allocate_exact_size(vec2(avail, ICON), Sense::hover());
+        let x = row.center().x - (ICON + GAP + name.size().x) / 2.0;
+        self.drops.icon(ui, Rect::from_min_size(pos2(x, row.top()), vec2(ICON, ICON)), icon);
+        let at = pos2(x + ICON + GAP, row.center().y - name.size().y / 2.0);
+        ui.painter().galley(at, name, th.heading);
+    }
+
     fn drop_report_ui(&mut self, ui: &mut egui::Ui, item: &str, r: &Report, tf: &TimeFmt, now: f64) {
         let th = style::t();
-        // Figures.
-        ui.horizontal_wrapped(|ui| {
-            // A rate over a longer time than was measured is marked as an estimate.
-            let rate = |ui: &mut egui::Ui, unit: i64, name: &str| {
-                let v = r.per_minute().map(|v| fmt_rate(v * unit as f64 / 60.0)).unwrap_or_else(|| "–".into());
-                if r.is_estimate(unit) {
-                    figure(ui, &format!("≈ {v}"), &format!("Per {name} (estimated)")).on_hover_text(format!(
-                        "Worked out from {}, as if the same pace had gone on for a whole {name}",
-                        fmt_span(r.secs())
-                    ));
-                } else {
-                    figure(ui, &v, &format!("Per {name}"));
-                }
-            };
-            figure(ui, &fmt_num(r.total as usize), "Collected");
-            figure(ui, &fmt_duration(r.secs()), "Total time");
-            rate(ui, 60, "minute");
-            rate(ui, 3600, "hour");
-            figure(ui, &fmt_num(r.enemies.len()), "Enemy types");
-            figure(ui, &fmt_num(r.unique_enemies() as usize), "Enemies fought");
-        });
+        ui.add_space(6.0);
+        let icon = self.drops.db.as_ref().and_then(|d| d.get(item)).map(|e| e.icon);
+        self.drop_title_ui(ui, item, icon);
+        // The rate per minute is the headline: in the middle, larger and in the focus colour.
+        // A rate over a longer time than was measured is marked as an estimate.
+        let rate = |unit: i64, name: &str| {
+            let v = r.per_minute().map(|v| fmt_rate(v * unit as f64 / 60.0)).unwrap_or_else(|| "–".into());
+            if !r.is_estimate(unit) {
+                return Figure { value: v, label: format!("Per {name}"), tip: None };
+            }
+            let tip = format!(
+                "Worked out from {}, as if the same pace had gone on for a whole {name}",
+                fmt_span(r.secs())
+            );
+            Figure { value: format!("≈ {v}"), label: format!("Per {name} (estimated)"), tip: Some(tip) }
+        };
+        let plain = |value: String, label: &str| Figure { value, label: label.into(), tip: None };
+        figures(
+            ui,
+            &[
+                plain(fmt_num(r.total as usize), "Collected"),
+                plain(fmt_duration(r.secs()), "Total time"),
+                rate(60, "minute"),
+                rate(3600, "hour"),
+                plain(fmt_num(r.enemies.len()), "Enemy types"),
+            ],
+        );
+        let centred = |ui: &mut egui::Ui, job: LayoutJob| ui.vertical_centered(|ui| ui.add(egui::Label::new(job).wrap()));
         if r.ignored.0 > 0 {
-            ui.label(style::subtle(format!(
+            let text = format!(
                 "Not counted: {} ({}), larger than the limit above.",
                 count_label(r.ignored.0, "pickup"),
                 count_label(r.ignored.1.min(u32::MAX as u64) as u32, "item")
-            )));
+            );
+            centred(ui, LayoutJob::simple(text, FontId::proportional(13.5), th.text_dim, f32::INFINITY));
         }
-        ui.horizontal_wrapped(|ui| {
-            let fought = r.zones.iter().any(|z| z.1 > 0);
-            ui.label(style::subtle(if fought { "Fought in" } else { "No fighting in this range. Zone:" }));
-            for (i, (z, n)) in r.zones.iter().enumerate() {
-                if i > 0 {
-                    ui.label(style::subtle("·"));
-                }
-                ui.label(RichText::new(format!("📍 {z}")).color(th.heading).font(fonts::ui_medium(14.0)));
-                if fought && r.zones.len() > 1 {
-                    ui.label(style::subtle(format!("{} {}", fmt_num(*n as usize), if *n == 1 { "enemy" } else { "enemies" })));
-                }
+        // Where. Lines only break between areas, after the dot.
+        ui.add_space(4.0);
+        let whole = |s: String| s.replace(' ', "\u{a0}");
+        let fought = r.zones.iter().any(|z| z.1 > 0);
+        let mut job = LayoutJob::default();
+        let fmt = |font: FontId, color: Color32| TextFormat { font_id: font, color, ..Default::default() };
+        let small = || fmt(FontId::proportional(16.0), th.text_dim);
+        job.append(if fought { "Fought in" } else { "No fighting in this range. Zone:" }, 0.0, small());
+        job.append("\u{a0} ", 0.0, small());
+        for (i, (z, n)) in r.zones.iter().enumerate() {
+            if i > 0 {
+                job.append("\u{a0}\u{a0}·\u{a0} ", 0.0, small());
             }
-        });
+            job.append(&whole(format!("📍 {z}")), 0.0, fmt(fonts::ui_bold(20.0), th.heading));
+            if fought && r.zones.len() > 1 {
+                let what = if *n == 1 { "enemy" } else { "enemies" };
+                job.append(&whole(format!("  {} {what}", fmt_num(*n as usize))), 0.0, small());
+            }
+        }
+        centred(ui, job);
+        ui.add_space(6.0);
 
         style::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -745,6 +778,10 @@ impl App {
                                     ui.label(RichText::new(fmt_num(*n as usize)).color(th.text));
                                     ui.end_row();
                                 }
+                                let bold = |t: String| RichText::new(t).font(fonts::ui_bold(14.5)).color(th.text);
+                                ui.label(bold("Total enemies fought".into()));
+                                ui.label(bold(fmt_num(r.unique_enemies() as usize)));
+                                ui.end_row();
                             },
                         );
                     });
@@ -767,16 +804,77 @@ impl App {
 }
 
 /// A headline number with its caption.
-fn figure(ui: &mut egui::Ui, value: &str, label: &str) -> egui::Response {
+struct Figure {
+    value: String,
+    label: String,
+    tip: Option<String>,
+}
+
+/// The headline numbers, centred in a row. The middle one is larger and filled with the focus
+/// colour; the others share one width, so that it sits in the centre of the page. The row shrinks
+/// to fit a narrow window.
+fn figures(ui: &mut egui::Ui, figs: &[Figure]) {
     let th = style::t();
-    style::card_frame().show(ui, |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.label(RichText::new(value).font(fonts::ui_bold(22.0)).color(th.text));
-            ui.label(style::subtle(label));
-        });
-    })
-    .response
+    let middle = figs.len() / 2;
+    const GAP: f32 = 14.0;
+    let measure = |k: f32| -> Vec<_> {
+        let mut m: Vec<_> = figs
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let big = i == middle;
+                let (fill, text, dim) = if big {
+                    let c = crate::theme::contrast_text(th.focus);
+                    (th.focus, c, style::mix(th.focus, c, 0.8))
+                } else {
+                    (style::mix(th.bg_panel, th.bg_deep, 0.35), th.text, th.text_dim)
+                };
+                let (vs, ls) = if big { (56.0, 19.0) } else { (36.0, 15.5) };
+                let lay = |t: &str, font: FontId, c: Color32| ui.painter().layout_no_wrap(t.to_string(), font, c);
+                let value = lay(&f.value, fonts::ui_bold(vs * k), text);
+                let label = lay(&f.label, fonts::ui_medium(ls * k), dim);
+                let pad = if big { vec2(34.0, 20.0) } else { vec2(24.0, 16.0) } * k;
+                let size = vec2(value.size().x.max(label.size().x), value.size().y + label.size().y) + pad * 2.0;
+                (size, value, label, fill, pad)
+            })
+            .collect();
+        let side = m.iter().enumerate().filter(|(i, _)| *i != middle).map(|(_, f)| f.0.x).fold(0.0, f32::max);
+        for (i, f) in m.iter_mut().enumerate() {
+            f.0.x = if i == middle { f.0.x.max(side * 1.15) } else { side };
+        }
+        m
+    };
+    let width = |m: &[(egui::Vec2, _, _, _, _)], k: f32| {
+        m.iter().map(|f| f.0.x).sum::<f32>() + GAP * k * (figs.len() - 1) as f32
+    };
+    let avail = ui.available_width();
+    let mut k = 1.0;
+    let mut m = measure(k);
+    let full = width(&m, k);
+    if full > avail {
+        k = (avail / full * 0.98).max(0.35);
+        m = measure(k);
+    }
+    let height = m.iter().map(|f| f.0.y).fold(0.0, f32::max);
+    let (row, _) = ui.allocate_exact_size(vec2(avail, height), Sense::hover());
+    let mut x = row.center().x - width(&m, k) / 2.0;
+    for (i, ((size, value, label, fill, pad), f)) in m.into_iter().zip(figs).enumerate() {
+        let rect = Rect::from_min_size(pos2(x, row.center().y - size.y / 2.0), size);
+        x += size.x + GAP * k;
+        let p = ui.painter();
+        p.rect_filled(rect, 10, fill);
+        if i != middle {
+            p.rect_stroke(rect, 10, Stroke::new(1.0, th.border), egui::StrokeKind::Inside);
+        }
+        let at = |g: &egui::Galley, y: f32| pos2(rect.center().x - g.size().x / 2.0, y);
+        let y = rect.top() + pad.y;
+        let label_y = y + value.size().y;
+        p.galley(at(&value, y), value.clone(), th.text);
+        p.galley(at(&label, label_y), label.clone(), th.text);
+        if let Some(tip) = &f.tip {
+            ui.interact(rect, ui.scope_id().with(("drop-figure", i)), Sense::hover()).on_hover_text(tip);
+        }
+    }
 }
 
 /// One farming session: how long, how many, and when.
@@ -896,7 +994,8 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
             fonts::ui_medium(12.5),
             th.text,
         );
-        resp.on_hover_ui(|ui| {
+        // Shown at once, without the usual tooltip delay.
+        let show = |ui: &mut egui::Ui| {
             let e = &r.pickups[c.range.clone()];
             ui.label(RichText::new(count_label(c.weight, "item")).font(fonts::ui_bold(14.0)).color(th.text));
             let secs = TimeFmt { seconds: true, ..tf.clone() };
@@ -905,7 +1004,10 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
             if e.len() as u32 != c.weight {
                 ui.label(style::subtle(format!("in {}", count_label(e.len() as u32, "pickup"))));
             }
-        });
+        };
+        if resp.hovered() {
+            resp.show_tooltip_ui(show);
+        }
     }
 
     // Notes: rings, so they differ from the points in shape as well as colour.
@@ -921,13 +1023,17 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
         if c.weight > 1 {
             p.text(at, Align2::CENTER_CENTER, c.weight.to_string(), fonts::ui_medium(11.5), th.text);
         }
-        resp.on_hover_ui(|ui| {
+        // Shown at once, without the usual tooltip delay.
+        let show = |ui: &mut egui::Ui| {
             ui.set_max_width(420.0);
             for n in &r.notes[c.range.clone()] {
                 ui.label(style::subtle(stamp(r, n.utc, tf)));
                 ui.label(RichText::new(&n.text).color(th.text));
             }
-        });
+        };
+        if resp.hovered() {
+            resp.show_tooltip_ui(show);
+        }
     }
 }
 

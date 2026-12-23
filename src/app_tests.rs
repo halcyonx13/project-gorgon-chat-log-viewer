@@ -43,7 +43,7 @@ impl Driver {
         settings.timezone = Some("UTC".into());
         settings.tabs = vec![crate::settings::ChatTab::universal(1)];
         let app = App::build(&ctx, settings, true, source.clone());
-        let mut d = Self { ctx, app, time: 0.0, shapes: Vec::new(), copied: None, height: 1400.0 };
+        let mut d = Self { ctx, app, time: 0.0, shapes: Vec::new(), copied: None, height: 1700.0 };
         for _ in 0..200 {
             d.frame(vec![]);
             if d.app.store.is_some() {
@@ -124,6 +124,15 @@ impl Driver {
             }
             _ => None,
         })
+    }
+
+    /// Where a piece of text that says exactly this is.
+    fn exact(&self, text: &str) -> Pos2 {
+        let hit = self.shapes.iter().find_map(|(_, s)| match s {
+            Shape::Text(t) if t.galley.text() == text => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        });
+        hit.unwrap_or_else(|| panic!("\"{text}\" isn't on screen"))
     }
 
     fn at(&self, text: &str) -> Pos2 {
@@ -275,11 +284,19 @@ fn drop_rate_calculator_by_mouse_and_keyboard() {
         })
         .expect("a ring for the note");
     assert!(d.find("switched spot").is_none());
+    // Without the usual delay: egui hovers on the next frame and sizes the tooltip on another.
     d.frame(vec![Event::PointerMoved(ring)]);
-    for _ in 0..30 {
-        d.frame(vec![]);
-    }
+    d.frame(vec![]);
+    d.frame(vec![]);
     assert!(d.find("switched spot").is_some());
+
+    // The rate per minute is the middle one of five figures.
+    let x = |t: &str| d.exact(t).x;
+    assert!(x("Collected") < x("Total time") && x("Total time") < x("Per minute"));
+    assert!(x("Per minute") < x("Per hour (estimated)") && x("Per hour (estimated)") < x("Enemy types"));
+    assert!((x("Per minute") * 2.0 - x("Total time") - x("Per hour (estimated)")).abs() < 2.0, "it is centred");
+    // The enemy list ends with the total, which is no longer a figure of its own.
+    assert!(d.exact("Total enemies fought").y > d.exact("Wild Boar").y);
 
     // Copy the text report.
     d.click("📋 Copy");
@@ -413,7 +430,7 @@ fn farming_sessions_can_be_picked() {
     assert!(d.find("Auto-detected farming sessions").is_none_or(|p| p.y < title.y - 50.0));
     d.wheel(d.at("Time range"), 500.0);
     assert_eq!(d.at("Auto-detected farming sessions"), title);
-    d.height = 1400.0;
+    d.height = 1700.0;
     d.settle();
     d.wheel(d.at("Under a minute  ·  6 items"), 600.0);
     d.click("40m  ·  9 items");

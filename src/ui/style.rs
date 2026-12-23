@@ -78,7 +78,7 @@ theme_fields! {
         accent_dim: "Muted accent", "Hover outlines, rules under headings and the drop rate columns";
         accent_bright: "Bright accent", "Hovered text, the logo and jump flashes";
         attention: "Attention", "Pop-up notifications, bookmarks, the Latest messages button and the drop rate timeline's points";
-        focus: "Focus", "The outline of the text box you are typing in, selected buttons, the chosen farming session and notes on the drop rate timeline";
+        focus: "Focus", "The outline of the text box you are typing in, selected buttons, and the drop rate per minute, chosen farming session and timeline notes";
         check: "Checkmarks", "Checkbox ticks and radio button dots";
         menu_icon: "Menu icons", "Icons in right-click menus";
     }
