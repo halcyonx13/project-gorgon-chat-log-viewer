@@ -111,11 +111,13 @@ the app. Edits made in these folders (or saved from the designer) are picked up 
   external editor). Raw logs show one file, or *All files* as one continuous feed with an optional file list;
   substring/fuzzy search covers the open file or, with *All chat logs*, every file.
 - **Drop rates** — choose an item, then right-click any message and pick *Drop Rate Start* and *Drop Rate End*.
-  Or pick a *collection period* from the last 30 days: the list groups pickups that are no more than 30 minutes
-  apart and leaves out periods under 5 minutes (change both in Settings → General). Rates worked out from less than a minute or an hour are marked as
+  Or pick one of the *auto-detected farming sessions* from the last 90 days: pickups no more than 30 minutes apart,
+  over at least 5 minutes (change all three in Settings → General). Pickups of more than one at once are ignored
+  unless you change the limit, so deliveries and items taken from storage don't count.
+  Rates worked out from less than a minute or an hour are marked as
   estimates. The report shows the total collected, the rate per minute and hour, a timeline (tells you send to yourself
   appear on it as notes), a chart per minute / 10 minutes / 30 minutes / hour, the enemies fought, the zones, and
-  a text version to copy. Everything that enters the inventory counts, including items taken out of storage.
+  a text version to copy.
 - **Live update** follows the game as it writes, with unread tab counts. Choose how new lines arrive (glide up,
   fade, slide in, glow or none) and how fast; turn auto-scroll off to stay put. When you're scrolled up a
   *Latest messages* button appears in the status bar.
@@ -151,7 +153,7 @@ never saved:
   `alpha:0.5`, `find:text`, `select`, `scrollup`, `live`, `editor`, `picker`, `seeall`, `tellctx`, `evsel:Book`,
   `section:colours`, `colourise`, `override`, `ids`, `cbfocus`, `toast:text`,
   `rawfind:text`, `feed` (`feed:hide` hides the file list), `dropitem:name`, `dropquery:text`,
-  `droprange:<file>,<first line>,<last line>`, `dropscroll:<points>`.
+  `droprange:<file>,<first line>,<last line>`, `dropsession:<n>` (counted back from the newest), `dropscroll:<points>`.
 - `PGCHAT_CACHE=folder` keeps downloaded game data in another folder.
 - The theme designer takes a theme name as its argument; `GORGON_DESIGNER_SHOT=out.bmp` saves a screenshot
   and exits (`GORGON_DESIGNER_SCROLL=1` scrolls the preview down first).

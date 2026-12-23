@@ -143,18 +143,18 @@ shows. "What it colours" lists where the colour appears in the viewer.
 | `text_faint` | Faint text | Hints in empty text boxes, "No messages" in empty lists, line numbers and file details in Raw logs, the status bar's "Paused" and "Auto-scroll off". |
 | `link` | Links | Hyperlinks. The viewer currently has none, so this colour only shows in the theme-card previews and the designer. |
 | `danger` | Danger | Delete buttons and menu entries, Perma-hide, error messages, the outline of error notifications. |
-| `unread` | Unread | Names of chat tabs with unread messages, the Tells unread badge, the "Live" and "Auto-scroll" indicators, the ✔ lines in the first-run setup, the rings for notes on the drop rate timeline. |
+| `unread` | Unread | Names of chat tabs with unread messages, the Tells unread badge, the "Live" and "Auto-scroll" indicators, the ✔ lines in the first-run setup. |
 | `player` | Player names | Player names in the Tells list and the player picker. |
 
 ### Accents
 
 | Key | Designer label | What it colours |
 |---|---|---|
-| `accent` | Accent | The drop rate calculator's collection periods (blended into the card), the `+` new-tab button, the Ctrl+F icon, the chat scroll bar handle while hovered or dragged, the "Glow" arrival animation, system senders in the Tells list, the outline of an open drop-down. |
+| `accent` | Accent | The drop rate calculator's farming sessions (blended into the card), the `+` new-tab button, the Ctrl+F icon, the chat scroll bar handle while hovered or dragged, the "Glow" arrival animation, system senders in the Tells list, the outline of an open drop-down. |
 | `accent_dim` | Muted accent | The columns of the drop rate chart. Outlines of controls under the mouse, the lines either side of date headings in the chat, the logo plate's outline, the selected conversation's outline, hovered combat figures. |
 | `accent_bright` | Bright accent | Text and icons of controls under the mouse, the logo rune, the outline of the current search match, the flash when jumping to a message, hovered chip outlines, the selected log file's name, highlighted values in Settings (font name, time zone). |
 | `attention` | Attention | The points on the drop rate timeline, the outline of pop-up notifications, bookmark markers, the bar beside a multi-line selection and the outline of a single selected line, the "Latest messages" button. |
-| `focus` | Focus | The outline of the text box you're typing in; the text of selected list items (fonts, time zones, drop-down entries) and of selected text; the outline of a button while it's pressed; the outline of the chosen theme card. |
+| `focus` | Focus | The chosen farming session and the rings for notes in the drop rate calculator. The outline of the text box you're typing in; the text of selected list items (fonts, time zones, drop-down entries) and of selected text; the outline of a button while it's pressed; the outline of the chosen theme card. |
 | `check` | Checkmarks | Ticks in checkboxes and dots in radio buttons. |
 | `menu_icon` | Menu icons | The icon at the start of each right-click menu entry. |
 

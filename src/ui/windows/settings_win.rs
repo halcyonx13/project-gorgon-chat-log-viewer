@@ -235,7 +235,14 @@ impl App {
 
         style::heading(ui, "Drop rate calculator");
         ui.horizontal(|ui| {
-            ui.label("Start a new collection period after");
+            ui.label("Look for farming sessions in the last");
+            ui.add(egui::DragValue::new(&mut self.settings.drops.session_days).range(1..=3650).suffix(" days"));
+            if ui.button("↺ Default").clicked() {
+                self.settings.drops.session_days = crate::settings::DropSettings::default().session_days;
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label("Start a new farming session after");
             ui.add(egui::DragValue::new(&mut self.settings.drops.gap_minutes).range(1..=1440).suffix(" minutes"));
             ui.label("without collecting the item");
             if ui.button("↺ Default").clicked() {
@@ -243,7 +250,7 @@ impl App {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Hide collection periods shorter than");
+            ui.label("Hide farming sessions shorter than");
             ui.add(egui::DragValue::new(&mut self.settings.drops.min_block_minutes).range(0..=1440).suffix(" minutes"));
             if ui.button("↺ Default").clicked() {
                 self.settings.drops.min_block_minutes = crate::settings::DropSettings::default().min_block_minutes;

@@ -1,6 +1,6 @@
 {
   "name": "Mono",
-  "description": "Dark: black, white and greys only",
+  "description": "Dark: Black and white, with no colour at all, except where necessary",
   "dark": true,
   "colours": {
     "bg_deep": "#0B0B0B",

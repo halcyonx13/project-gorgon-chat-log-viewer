@@ -14,6 +14,14 @@ pub struct Target {
     pub name: String,
     /// `TypeId`s with that name (matches renamed equipment, where the log has the id).
     pub ids: Vec<u32>,
+    /// Ignore pickups of more than this many at once (deliveries, storage, stacks on the ground).
+    pub max_stack: Option<u32>,
+}
+
+impl Target {
+    fn counts(&self, count: u32) -> bool {
+        self.max_stack.is_none_or(|m| count <= m)
+    }
 }
 
 /// The target item entering the inventory once (possibly as a stack).
@@ -36,6 +44,8 @@ pub struct Report {
     pub end: i64,
     pub pickups: Vec<Pickup>,
     pub total: u64,
+    /// Pickups left out for being too large, and how many items they held.
+    pub ignored: (u32, u64),
     pub notes: Vec<Note>,
     /// Enemy types with how many different enemies of each were fought, most first.
     pub enemies: Vec<(String, u32)>,
@@ -79,7 +89,7 @@ fn pickup_at(store: &LogStore, i: usize, target: &Target) -> Option<u32> {
     (hit && count > 0).then_some(count)
 }
 
-/// A period in which the item kept being collected.
+/// A farming session: a period in which the item kept being collected.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
     /// The messages of its first and last pickup.
@@ -96,7 +106,7 @@ impl Block {
     }
 }
 
-/// Collection periods since `since` (UTC seconds), oldest first. A pause longer than `gap`
+/// Farming sessions since `since` (UTC seconds), oldest first. A pause longer than `gap`
 /// seconds between pickups starts a new one.
 pub fn blocks(store: &LogStore, target: &Target, since: i64, gap: i64) -> Vec<Block> {
     // Log files are named by day: skip the ones that end well before the period.
@@ -105,7 +115,7 @@ pub fn blocks(store: &LogStore, target: &Target, since: i64, gap: i64) -> Vec<Bl
     let Some(from) = from else { return Vec::new() };
     let mut out: Vec<Block> = Vec::new();
     for i in from as usize..store.msgs.len() {
-        let Some(count) = pickup_at(store, i, target) else { continue };
+        let Some(count) = pickup_at(store, i, target).filter(|&c| target.counts(c)) else { continue };
         let m = &store.msgs[i];
         let utc = time::utc_of(m.time, m.tz_off);
         if utc < since {
@@ -150,6 +160,11 @@ pub fn compute(store: &LogStore, first: u32, last: u32, target: &Target) -> Repo
         match store.class(m) {
             ChannelClass::Status => {
                 if let Some(count) = pickup_at(store, i, target) {
+                    if !target.counts(count) {
+                        r.ignored.0 += 1;
+                        r.ignored.1 += count as u64;
+                        continue;
+                    }
                     r.pickups.push(Pickup { utc: utc(i), count });
                     r.total += count as u64;
                 }
@@ -349,7 +364,10 @@ mod tests {
 ";
 
     fn store() -> LogStore {
-        let dir = std::env::temp_dir().join(format!("pgchat-drops-{}", std::process::id()));
+        // Tests run side by side: give each its own folder.
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("pgchat-drops-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("Chat-26-11-20.log"), LOG).unwrap();
         let s = LogStore::load(&dir, &LoadProgress::default());
@@ -361,12 +379,18 @@ mod tests {
     fn reports_on_a_range() {
         let s = store();
         let at = |t: &str| (0..s.msgs.len()).find(|&i| s.raw(&s.msgs[i]).contains(t)).unwrap() as u32;
-        let target = Target { name: "Cotton".into(), ids: vec![12501] };
+        let target = Target { name: "Cotton".into(), ids: vec![12501], max_stack: None };
         let r = compute(&s, at("hello"), at("bye"), &target);
         // Status + JSON lines count once, stacks count in full, renamed items match by type,
         // similar names and later pickups don't.
         assert_eq!(r.pickups.iter().map(|p| p.count).collect::<Vec<_>>(), [1, 5]);
-        assert_eq!((r.total, r.secs()), (6, 600));
+        assert_eq!((r.total, r.secs(), r.ignored), (6, 600, (0, 0)));
+        // Only single pickups: the stack of 5 is left out, and reported as such.
+        let single = Target { max_stack: Some(1), ..target.clone() };
+        let one = compute(&s, at("hello"), at("bye"), &single);
+        assert_eq!((one.total, one.ignored, one.pickups.len()), (1, (1, 5), 1));
+        let five = compute(&s, at("hello"), at("bye"), &Target { max_stack: Some(5), ..target.clone() });
+        assert_eq!((five.total, five.ignored), (6, (0, 0)));
         assert_eq!(r.per_minute(), Some(0.6));
         // The note to self appears once; other tells aren't notes.
         assert_eq!(r.notes.iter().map(|n| n.text.as_str()).collect::<Vec<_>>(), ["switched spot"]);
@@ -381,7 +405,7 @@ mod tests {
             "Serbule, Eltibule Cotton Farm Results / Time: 10m | Collected: 6 | Per minute: 0.60 | Number of unique enemy types: 2 | Top 2 enemy types: Wild Boar, Panther"
         );
         // Another item over the same range.
-        let r = compute(&s, at("hello"), at("bye"), &Target { name: "Cotton Shirt".into(), ids: vec![] });
+        let r = compute(&s, at("hello"), at("bye"), &Target { name: "Cotton Shirt".into(), ids: vec![], max_stack: None });
         assert_eq!(r.total, 1);
         // A range without combat still knows its zone.
         let r = compute(&s, at("Soft Cotton"), at("Soft Cotton"), &target);
@@ -392,7 +416,7 @@ mod tests {
     #[test]
     fn finds_collection_blocks() {
         let s = store();
-        let target = Target { name: "Cotton".into(), ids: vec![12501] };
+        let target = Target { name: "Cotton".into(), ids: vec![12501], max_stack: None };
         let line = |i: u32| s.raw(&s.msgs[i as usize]).lines().next().unwrap().to_string();
         let all = blocks(&s, &target, 0, 30 * 60);
         assert_eq!(all.len(), 1);
@@ -401,10 +425,32 @@ mod tests {
         // Pickups are 160 s and 480 s apart: a pause must be longer than the gap to split.
         let counts = |gap| blocks(&s, &target, 0, gap).iter().map(|b| b.count).collect::<Vec<_>>();
         assert_eq!((counts(480), counts(479), counts(159)), (vec![15], vec![6, 9], vec![1, 5, 9]));
+        // Large pickups don't start, extend or join sessions.
+        let small = Target { max_stack: Some(5), ..target.clone() };
+        assert_eq!(blocks(&s, &small, 0, 480).iter().map(|b| (b.count, b.secs())).collect::<Vec<_>>(), [(6, 160)]);
         // Older pickups are left out.
         let late = blocks(&s, &target, all[0].end - 60, 1800);
         assert_eq!((late.len(), late[0].count, late[0].secs()), (1, 9, 0));
         assert!(blocks(&s, &target, all[0].end + 5 * 86400, 1800).is_empty());
+    }
+
+    /// On the real logs, when present: sessions and reports agree on how much was collected.
+    #[test]
+    fn sessions_add_up_on_real_logs() {
+        let dir = std::path::Path::new("ChatLogs");
+        if !dir.is_dir() {
+            return;
+        }
+        let s = LogStore::load(dir, &LoadProgress::default());
+        for max_stack in [None, Some(1)] {
+            let target = Target { name: "Cotton".into(), ids: vec![12501], max_stack };
+            let t = std::time::Instant::now();
+            let b = blocks(&s, &target, 0, 1800);
+            println!("{} sessions in {} messages: {:?}", b.len(), s.msgs.len(), t.elapsed());
+            let r = compute(&s, 0, s.msgs.len() as u32 - 1, &target);
+            assert_eq!(b.iter().map(|b| b.count).sum::<u64>(), r.total);
+            assert!(r.total > 0 && (r.ignored.0 > 0) == max_stack.is_some());
+        }
     }
 
     #[test]

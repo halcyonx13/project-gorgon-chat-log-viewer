@@ -70,7 +70,7 @@ theme_fields! {
         text_faint: "Faint text", "Hints in empty boxes and other quiet text";
         link: "Links", "Hyperlinks";
         danger: "Danger", "Errors and destructive actions such as Delete";
-        unread: "Unread", "Unread counts, the Live indicator and notes on the drop rate timeline";
+        unread: "Unread", "Unread counts and the Live indicator";
         player: "Player names", "Names in the Tells list and the player picker";
     }
     "Accents" {
@@ -78,7 +78,7 @@ theme_fields! {
         accent_dim: "Muted accent", "Hover outlines, rules under headings and the drop rate columns";
         accent_bright: "Bright accent", "Hovered text, the logo and jump flashes";
         attention: "Attention", "Pop-up notifications, bookmarks, the Latest messages button and the drop rate timeline's points";
-        focus: "Focus", "The outline of the text box you are typing in, and selected buttons";
+        focus: "Focus", "The outline of the text box you are typing in, selected buttons, the chosen farming session and notes on the drop rate timeline";
         check: "Checkmarks", "Checkbox ticks and radio button dots";
         menu_icon: "Menu icons", "Icons in right-click menus";
     }

@@ -15,12 +15,9 @@ const UNITS: [(u32, &str); 4] = [(1, "Minute"), (10, "10 minutes"), (30, "30 min
 /// More columns than this say nothing: ask for a longer unit instead.
 const MAX_COLUMNS: usize = 5000;
 
-type ReportKey = (u32, u32, String, usize, bool);
-/// (item, item list loaded, store generation, gap, shortest, hour)
-type BlocksKey = (String, bool, u64, u32, u32, i64);
-
-/// How far back collection periods are listed.
-const BLOCK_DAYS: i64 = 30;
+type ReportKey = (u32, u32, Target, usize);
+/// (item, store generation, [gap, shortest, days], hour)
+type BlocksKey = (Target, u64, [u32; 3], i64);
 
 enum IconState {
     Loading,
@@ -42,12 +39,16 @@ pub struct DropsWindow {
     cursor: usize,
     open: bool,
     report: Option<(ReportKey, Report)>,
-    /// Collection periods to list, and how many were too short.
+    /// Farming sessions to list, and how many were too short.
     blocks: Option<(BlocksKey, Vec<Block>, usize)>,
+    /// The "larger than" box while it is being edited.
+    stack_text: Option<String>,
     /// Developer aid: choose this item once the list has loaded.
     pub demo_item: Option<String>,
     /// Developer aid: scroll the page down this far.
     pub demo_scroll: Option<f32>,
+    /// Developer aid: choose this farming session, counted back from the newest.
+    pub demo_session: Option<usize>,
 }
 
 impl DropsWindow {
@@ -69,8 +70,10 @@ impl DropsWindow {
             open: false,
             report: None,
             blocks: None,
+            stack_text: None,
             demo_item: None,
             demo_scroll: None,
+            demo_session: None,
         }
     }
 
@@ -127,9 +130,9 @@ impl DropsWindow {
         self.cursor = 0;
     }
 
-    fn target(&self, item: &str) -> Target {
+    fn target(&self, item: &str, max_stack: Option<u32>) -> Target {
         let ids = self.db.as_ref().and_then(|d| d.get(item)).map(|e| e.ids.clone()).unwrap_or_default();
-        Target { name: item.to_string(), ids }
+        Target { name: item.to_string(), ids, max_stack }
     }
 
     /// Paint an item's icon, fetching it the first time. Until then the space is a quiet box, and
@@ -241,16 +244,23 @@ impl App {
                         ui.set_width(ui.available_width());
                         if ui.available_width() > 860.0 && self.settings.drops.item.is_some() {
                             ui.columns(2, |c| {
-                                self.drop_item_ui(&mut c[0]);
-                                c[0].separator();
-                                self.drop_range_ui(&mut c[0], store, first, last, &tf, now);
-                                self.drop_blocks_ui(&mut c[1], store, first, last, &tf);
+                                // Plain left-aligned columns: egui's own stretch wrapped text.
+                                c[0].vertical(|ui| {
+                                    self.drop_item_ui(ui);
+                                    ui.separator();
+                                    self.drop_range_ui(ui, store, first, last, &tf, now, "on the right");
+                                    ui.separator();
+                                    self.drop_filter_ui(ui);
+                                });
+                                c[1].vertical(|ui| self.drop_blocks_ui(ui, store, first, last, &tf));
                             });
                         } else {
                             self.drop_item_ui(ui);
                             ui.separator();
                             self.drop_blocks_ui(ui, store, first, last, &tf);
-                            self.drop_range_ui(ui, store, first, last, &tf, now);
+                            self.drop_range_ui(ui, store, first, last, &tf, now, "above");
+                            ui.separator();
+                            self.drop_filter_ui(ui);
                         }
                     });
                     let Some(item) = self.settings.drops.item.clone() else { return };
@@ -258,13 +268,14 @@ impl App {
                     if first > last {
                         return;
                     }
-                    // Recalculated when the item or range changes, or when the line after the
+                    // Recalculated when the item, range or size limit changes, or when the line after the
                     // range (which can complete its last pickup) arrives.
                     let len = store.msgs.len().min(last as usize + 2);
-                    let key = (first, last, item.clone(), len, self.drops.db.is_some());
+                    let target = self.drops.target(&item, self.settings.drops.stack_limit());
+                    let key = (first, last, target, len);
                     if self.drops.report.as_ref().is_none_or(|(k, _)| *k != key) {
-                        let target = self.drops.target(&item);
-                        self.drops.report = Some((key, drops::compute(store, first, last, &target)));
+                        let r = drops::compute(store, first, last, &key.2);
+                        self.drops.report = Some((key, r));
                     }
                     let r = self.drops.report.as_ref().map(|r| r.1.clone()).unwrap_or_default();
                     self.drop_report_ui(ui, &item, &r, &tf, now);
@@ -356,6 +367,9 @@ impl App {
         }
         let mut pick = (typing && enter && n > 0).then_some(self.drops.cursor);
         const ROW: f32 = 34.0;
+        // Tall, but never past the bottom of the window.
+        let room = ui.ctx().content_rect().bottom() - r.rect.bottom() - 28.0;
+        let height = room.clamp(ROW * 4.0, ROW * 18.0);
         let width = r.rect.width().max(320.0);
         let list = egui::Area::new(egui::Id::unique("drop-item-list"))
             .order(egui::Order::Foreground)
@@ -368,10 +382,10 @@ impl App {
                         ui.label(style::subtle("No item has that name"));
                         return;
                     }
-                    let mut area = egui::ScrollArea::vertical().max_height(ROW * 9.0);
+                    let mut area = egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height);
                     if moved {
                         // Keep the highlighted row in view.
-                        area = area.vertical_scroll_offset((self.drops.cursor as f32 - 4.0).max(0.0) * ROW);
+                        area = area.vertical_scroll_offset((self.drops.cursor as f32 * ROW - height / 2.0).max(0.0));
                     }
                     area.show_rows(ui, ROW, n, |ui, range| {
                         for i in range {
@@ -426,7 +440,7 @@ impl App {
         }
     }
 
-    /// Periods in which the item was collected, as a list to scroll back through.
+    /// Farming sessions found in the logs, as a list to scroll back through.
     fn drop_blocks_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -440,10 +454,11 @@ impl App {
         let now = time::now_utc();
         let gap = self.settings.drops.gap_minutes.max(1);
         let least = self.settings.drops.min_block_minutes;
-        let key = (item.clone(), self.drops.db.is_some(), store.generation, gap, least, now / 3600);
+        let days = self.settings.drops.session_days.max(1);
+        let target = self.drops.target(&item, self.settings.drops.stack_limit());
+        let key = (target, store.generation, [gap, least, days], now / 3600);
         if self.drops.blocks.as_ref().is_none_or(|(k, ..)| *k != key) {
-            let target = self.drops.target(&item);
-            let mut b = drops::blocks(store, &target, now - BLOCK_DAYS * 86400, gap as i64 * 60);
+            let mut b = drops::blocks(store, &key.0, now - days as i64 * 86400, gap as i64 * 60);
             let found = b.len();
             b.retain(|b| b.secs() >= least as i64 * 60);
             let hidden = found - b.len();
@@ -452,10 +467,13 @@ impl App {
         let hidden = self.drops.blocks.as_ref().map_or(0, |b| b.2);
         let blocks = std::mem::take(&mut self.drops.blocks.as_mut().unwrap().1);
         let chosen = blocks.iter().position(|b| Some(b.first) == first && Some(b.last) == last);
-        let mut pick = None;
+        let mut pick = self.drops.demo_session.and_then(|n| blocks.len().checked_sub(n));
+        if pick.is_some() {
+            self.drops.demo_session = None;
+        }
         let mut cancel = false;
         ui.horizontal(|ui| {
-            style::heading(ui, "Collection periods");
+            style::heading(ui, "Auto-detected farming sessions");
             if chosen.is_some() && ui.button("✖ Cancel selection").on_hover_text("Choose your own start and end instead").clicked() {
                 cancel = true;
             }
@@ -463,18 +481,18 @@ impl App {
         if hidden > 0 {
             let s = if hidden == 1 { "" } else { "s" };
             ui.label(style::subtle(format!(
-                "{} period{s} under {} not shown. Change this in Settings → General.",
+                "{} session{s} under {} not shown. Change this in Settings → General.",
                 fmt_num(hidden),
                 fmt_span(least as i64 * 60)
             )));
         }
         if blocks.is_empty() {
             if hidden == 0 {
-                ui.label(style::subtle(format!("None collected in the last {BLOCK_DAYS} days.")));
+                ui.label(style::subtle(format!("None found in the last {days} days.")));
             }
         } else {
             ui.label(style::subtle(format!(
-                "The last {BLOCK_DAYS} days, newest at the bottom. Taller is longer. Click one to use it."
+                "The last {days} days, newest at the bottom. Taller is longer. Click one to use it."
             )));
             // Heights follow the lengths, down to the smallest that fits the text.
             const LEAST: f32 = 44.0;
@@ -528,6 +546,7 @@ impl App {
         ui.add_space(4.0);
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn drop_range_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -536,16 +555,19 @@ impl App {
         last: Option<u32>,
         tf: &TimeFmt,
         now: f64,
+        list_is: &str,
     ) {
         let th = style::t();
         style::heading(ui, "Time range");
         let d = &self.settings.drops;
-        if d.start.is_none() && d.end.is_none() {
-            ui.label(style::subtle(if d.item.is_none() {
-                "Choose an item first. Then right-click any message, anywhere in the app, and pick Drop Rate Start and Drop Rate End."
-            } else {
-                "Pick a collection period from the list. Or choose your own: right-click any message, anywhere in the app, and pick Drop Rate Start, then do the same for Drop Rate End."
-            }));
+        if d.item.is_some() {
+            ui.label(style::subtle(format!(
+                "You can right-click messages anywhere in the app to set a starting and ending time. Or, use the automatically detected farming sessions {list_is}."
+            )));
+        } else if d.start.is_none() && d.end.is_none() {
+            ui.label(style::subtle(
+                "Choose an item first. Then right-click any message, anywhere in the app, and pick Drop Rate Start and Drop Rate End.",
+            ));
             return;
         }
         let mut jump = None;
@@ -565,17 +587,57 @@ impl App {
                         ui.label(RichText::new("That message is no longer in the chat logs").color(th.danger));
                     }
                     None => {
-                        ui.label(style::subtle(format!("Not set. Right-click a message → Drop Rate {label}")));
+                        ui.label(style::subtle("Not set"));
                     }
                 }
                 ui.end_row();
             }
+            if let (Some(a), Some(z)) = (first, last) {
+                let utc = |i: u32| {
+                    let m = &store.msgs[i as usize];
+                    time::utc_of(m.time, m.tz_off)
+                };
+                ui.label(style::subtle("Length"));
+                ui.label(RichText::new(fmt_duration((utc(z) - utc(a)).max(0))).color(th.text));
+                ui.end_row();
+            }
         });
-        if ui.horizontal(|ui| ui.button("✖ Clear time range")).inner.clicked() {
+        let set = d.start.is_some() || d.end.is_some();
+        if set && ui.horizontal(|ui| ui.button("✖ Clear time range")).inner.clicked() {
             self.clear_drop_range();
         }
         if let Some(m) = jump {
             self.jump_to_message(store, m, now);
+        }
+    }
+
+    /// The size limit that keeps deliveries and stacks out of the report.
+    fn drop_filter_ui(&mut self, ui: &mut egui::Ui) {
+        let d = &mut self.settings.drops;
+        let before = d.clone();
+        ui.horizontal(|ui| {
+            style::checkbox(ui, &mut d.ignore_large, "Ignore pickups larger than");
+            ui.add_enabled_ui(d.ignore_large, |ui| {
+                // An empty box (or 0) counts pickups of any size.
+                let text = self.drops.stack_text.get_or_insert_with(|| match d.max_stack {
+                    0 => String::new(),
+                    n => n.to_string(),
+                });
+                let r = ui.add(egui::TextEdit::singleline(text).hint_text("any").char_limit(6).desired_width(52.0));
+                if r.changed() {
+                    text.retain(|c| c.is_ascii_digit());
+                    d.max_stack = text.parse().unwrap_or(0);
+                }
+                if !r.has_focus() {
+                    self.drops.stack_text = None;
+                }
+            });
+        });
+        ui.label(style::subtle(
+            "This setting is available so pigeon deliveries, pickups from the ground, or retrievals from storage are ignored. Delete or change the number if enemies can drop multiple of the same item.",
+        ));
+        if *d != before {
+            self.settings_dirty = true;
         }
     }
 
@@ -602,6 +664,13 @@ impl App {
             figure(ui, &fmt_num(r.enemies.len()), "Enemy types");
             figure(ui, &fmt_num(r.unique_enemies() as usize), "Enemies fought");
         });
+        if r.ignored.0 > 0 {
+            ui.label(style::subtle(format!(
+                "Not counted: {} ({}), larger than the limit above.",
+                count_label(r.ignored.0, "pickup"),
+                count_label(r.ignored.1.min(u32::MAX as u64) as u32, "item")
+            )));
+        }
         ui.horizontal_wrapped(|ui| {
             let fought = r.zones.iter().any(|z| z.1 > 0);
             ui.label(style::subtle(if fought { "Fought in" } else { "No fighting in this range. Zone:" }));
@@ -710,16 +779,21 @@ fn figure(ui: &mut egui::Ui, value: &str, label: &str) -> egui::Response {
     .response
 }
 
-/// One collection period: how long, how many, and when.
+/// One farming session: how long, how many, and when.
 fn paint_block(ui: &egui::Ui, rect: Rect, b: &Block, chosen: bool, hovered: bool, tf: &TimeFmt) {
     let th = style::t();
     let p = ui.painter_at(rect);
-    let k = if chosen { 0.34 } else if hovered { 0.24 } else { 0.14 };
-    p.rect_filled(rect, 5, style::mix(style::mix(th.bg_panel, th.bg_deep, 0.35), th.accent, k));
-    p.rect_filled(Rect::from_min_size(rect.min, vec2(4.0, rect.height())), 2, th.accent);
-    if chosen {
-        p.rect_stroke(rect, 5, Stroke::new(1.5, th.focus), egui::StrokeKind::Inside);
-    }
+    // The chosen session is filled with the focus colour, with black or white text to suit.
+    let (text, dim) = if chosen {
+        p.rect_filled(rect, 5, th.focus);
+        let c = crate::theme::contrast_text(th.focus);
+        (c, style::mix(th.focus, c, 0.8))
+    } else {
+        let k = if hovered { 0.24 } else { 0.14 };
+        p.rect_filled(rect, 5, style::mix(style::mix(th.bg_panel, th.bg_deep, 0.35), th.accent, k));
+        p.rect_filled(Rect::from_min_size(rect.min, vec2(4.0, rect.height())), 2, th.accent);
+        (th.text, th.text_dim)
+    };
     let dt = |utc: i64| time::display_dt(utc, &tf.tz);
     let (a, z) = (dt(b.start), dt(b.end));
     let when = if b.end - b.start < 60 {
@@ -734,8 +808,8 @@ fn paint_block(ui: &egui::Ui, rect: Rect, b: &Block, chosen: bool, hovered: bool
     let items = count_label(b.count.min(u32::MAX as u64) as u32, "item");
     let y = rect.center().y;
     let x = rect.left() + 14.0;
-    p.text(pos2(x, y - 9.0), Align2::LEFT_CENTER, format!("{length}  ·  {items}"), fonts::ui_bold(14.5), th.text);
-    p.text(pos2(x, y + 10.0), Align2::LEFT_CENTER, when, FontId::proportional(12.5), th.text_dim);
+    p.text(pos2(x, y - 9.0), Align2::LEFT_CENTER, format!("{length}  ·  {items}"), fonts::ui_bold(14.5), text);
+    p.text(pos2(x, y + 10.0), Align2::LEFT_CENTER, when, FontId::proportional(12.5), dim);
 }
 
 fn clock(utc: i64, tf: &TimeFmt) -> String {
@@ -835,7 +909,7 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
     }
 
     // Notes: rings, so they differ from the points in shape as well as colour.
-    let ring = th.unread;
+    let ring = th.focus;
     let ny = rect.top() + 14.0;
     const NOTE_R: f32 = 10.0;
     let events: Vec<(f32, u32)> = r.notes.iter().map(|n| (x_of(n.utc), 1)).collect();

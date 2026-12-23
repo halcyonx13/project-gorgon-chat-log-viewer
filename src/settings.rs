@@ -230,15 +230,38 @@ pub struct DropSettings {
     pub end: Option<(String, u32)>,
     /// Column width of the chart, in minutes.
     pub bin_minutes: u32,
-    /// Minutes without a pickup that end a collection period.
+    /// Leave out pickups of more than `max_stack` at once.
+    pub ignore_large: bool,
+    /// 0 = pickups of any size count.
+    pub max_stack: u32,
+    /// How many days back farming sessions are looked for.
+    pub session_days: u32,
+    /// Minutes without a pickup that end a farming session.
     pub gap_minutes: u32,
-    /// Collection periods shorter than this many minutes aren't listed.
+    /// Farming sessions shorter than this many minutes aren't listed.
     pub min_block_minutes: u32,
 }
 
 impl Default for DropSettings {
     fn default() -> Self {
-        Self { item: None, start: None, end: None, bin_minutes: 10, gap_minutes: 30, min_block_minutes: 5 }
+        Self {
+            item: None,
+            start: None,
+            end: None,
+            bin_minutes: 10,
+            ignore_large: true,
+            max_stack: 1,
+            session_days: 90,
+            gap_minutes: 30,
+            min_block_minutes: 5,
+        }
+    }
+}
+
+impl DropSettings {
+    /// The largest pickup that counts (None = any).
+    pub fn stack_limit(&self) -> Option<u32> {
+        (self.ignore_large && self.max_stack > 0).then_some(self.max_stack)
     }
 }
 

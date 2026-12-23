@@ -150,6 +150,21 @@ impl Driver {
         self.click(entry);
     }
 
+    /// Put the cursor in the "Ignore pickups larger than" box, at the end.
+    fn click_stack_box(&mut self) {
+        let label = self
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|(_, s)| match s {
+                Shape::Text(t) if t.galley.text() == "Ignore pickups larger than" => Some(t.visual_bounding_rect()),
+                _ => None,
+            })
+            .expect("the size limit is on screen");
+        self.click_at(label.right_center() + vec2(45.0, 0.0), PointerButton::Primary);
+        self.key(Key::End);
+    }
+
     fn typed(&mut self, text: &str) {
         self.frame(vec![Event::Text(text.into())]);
         self.settle();
@@ -224,6 +239,28 @@ fn drop_rate_calculator_by_mouse_and_keyboard() {
     d.menu("farming ends", "Drop Rate End");
     assert_eq!(d.app.page, Page::Drops, "the page opens once the range is complete");
     d.settle();
+    // By default only single pickups count.
+    d.at("You can right-click messages anywhere in the app to set a starting and ending time.");
+    d.at("Length");
+    d.click("📋 Copy");
+    assert!(d.copied.as_ref().unwrap().contains("| Collected: 1 | Per minute: 0.10 |"));
+    d.at("Not counted: 1 pickup (5 items)");
+    // A higher number lets the stack of 5 in; so does an empty box or a cleared checkbox.
+    d.click_stack_box();
+    d.key(Key::Backspace);
+    assert_eq!(d.app.settings.drops.max_stack, 0);
+    d.at("0.60");
+    d.typed("x4");
+    assert_eq!(d.app.settings.drops.max_stack, 4);
+    d.at("Not counted: 1 pickup (5 items)");
+    d.typed("0");
+    assert_eq!(d.app.settings.drops.max_stack, 40);
+    assert!(d.find("Not counted").is_none());
+    d.app.settings.drops.max_stack = 1;
+    d.click("Timeline");
+    d.at("Not counted");
+    d.click("Ignore pickups larger than");
+    assert!(!d.app.settings.drops.ignore_large && d.find("Not counted").is_none());
     for text in ["10m", "0.60", "≈ 36.00", "Per hour (estimated)", "Wild Boar", "Serbule"] {
         assert!(d.find(text).is_some(), "{text} is shown");
     }
@@ -282,7 +319,7 @@ fn drop_rate_calculator_by_mouse_and_keyboard() {
 }
 
 #[test]
-fn collection_periods_can_be_picked() {
+fn farming_sessions_can_be_picked() {
     // Pickups at these times before now (seconds), in two files.
     let now = crate::util::time::now_utc();
     let line = |ago: i64, text: &str| {
@@ -324,9 +361,19 @@ fn collection_periods_can_be_picked() {
     d.wait_for("Cotton Shirt");
     d.key(Key::Enter);
 
-    // Periods under 5 minutes are left out unless the setting says otherwise.
+    // By default only single pickups make a session, over the last 90 days.
+    d.at("The last 90 days");
+    assert!(d.find("1h 40m  ·  5 items").is_some() && d.find("9 items").is_none() && d.find("10 items").is_none());
+    d.click_stack_box();
+    d.key(Key::Backspace);
+    d.at("2 sessions under 5 minutes not shown");
+    d.app.settings.drops.session_days = 30;
+    d.settle();
+    d.at("The last 30 days");
+
+    // Sessions under 5 minutes are left out unless the setting says otherwise.
     assert!(d.find("2h  ·  10 items").is_some() && d.find("Under a minute  ·").is_none());
-    assert!(d.find("1 period under 5 minutes not shown").is_some());
+    assert!(d.find("1 session under 5 minutes not shown").is_some());
     d.app.settings.drops.min_block_minutes = 0;
     d.settle();
     assert!(d.find("not shown").is_none());
@@ -347,21 +394,25 @@ fn collection_periods_can_be_picked() {
     d.click("2h  ·  10 items");
     assert_eq!(d.app.settings.drops.start.as_ref().map(|s| s.1), Some(4));
     assert_eq!(d.app.settings.drops.end.as_ref().map(|s| s.1), Some(9));
+    // The chosen session is filled with the focus colour.
+    let at = d.at("2h  ·  10 items");
+    let focus = crate::ui::style::t().focus;
+    assert!(d.shapes.iter().any(|(_, s)| matches!(s, Shape::Rect(r) if r.fill == focus && r.rect.contains(at))));
     assert!(d.find("Per hour").is_some() && d.find("estimated").is_none(), "2 hours is not an estimate");
     // The list keeps the wheel to itself, even at its end; elsewhere it scrolls the page.
     d.height = 700.0;
     d.settle();
-    let title = d.at("Collection periods");
+    let title = d.at("Auto-detected farming sessions");
     let over = d.at("2h  ·  10 items");
     for _ in 0..4 {
         d.wheel(over, -500.0);
     }
     assert!(d.find("5 hours 10 minutes ago").is_some(), "the list is at its end");
-    assert_eq!(d.at("Collection periods"), title, "the page stayed where it was");
+    assert_eq!(d.at("Auto-detected farming sessions"), title, "the page stayed where it was");
     d.wheel(d.at("Time range"), -100.0);
-    assert!(d.find("Collection periods").is_none_or(|p| p.y < title.y - 50.0));
+    assert!(d.find("Auto-detected farming sessions").is_none_or(|p| p.y < title.y - 50.0));
     d.wheel(d.at("Time range"), 500.0);
-    assert_eq!(d.at("Collection periods"), title);
+    assert_eq!(d.at("Auto-detected farming sessions"), title);
     d.height = 1400.0;
     d.settle();
     d.wheel(d.at("Under a minute  ·  6 items"), 600.0);
@@ -375,7 +426,8 @@ fn collection_periods_can_be_picked() {
     d.settle();
     assert!(d.find("3h 15m  ·  19 items").is_some() && d.find("35 minutes between").is_none());
     d.click("Settings");
-    d.at("Start a new collection period after");
+    d.at("Start a new farming session after");
+    d.at("Look for farming sessions in the last");
     assert!(d.find("35").is_some() && d.find("minutes").is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1352,6 +1352,7 @@ impl App {
                 }
                 "dropitem" => self.drops.demo_item = Some(v.to_string()),
                 "dropquery" => self.drops.demo_query(v),
+                "dropsession" => self.drops.demo_session = v.parse().ok(),
                 "dropscroll" => self.drops.demo_scroll = v.parse().ok(),
                 // `droprange:<file name>,<first line>,<last line>`
                 "droprange" => {
