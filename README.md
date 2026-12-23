@@ -19,6 +19,7 @@ The programs aren't signed, so the system may warn you the first time:
 
 - **Windows:** choose *More info*, then *Run anyway*.
 - **macOS:** run `xattr -dr com.apple.quarantine <the unpacked folder>` in Terminal, then start the program.
+  On an Apple silicon Mac it runs through Rosetta, which macOS offers to install.
 
 ## Build and run
 
@@ -162,7 +163,7 @@ never saved:
 
 ### Releases
 
-Every push and pull request is tested and built for Windows, Linux and macOS (Apple silicon and Intel) by
+Every push and pull request is tested and built for Windows, Linux and macOS (Intel) by
 [the build workflow](.github/workflows/build.yml). To publish a release, set the new `version` in `Cargo.toml`,
 run `cargo check` so `Cargo.lock` follows, commit both, then push a tag with the same number:
 
