@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "A beautiful Project Gorgon chat log viewer"
 license = "GPL-3.0-only"
-repository = "https://github.com/halcyonx13/pg-chat-log-viewer"
+repository = "https://github.com/halcyonx13/project-gorgon-chat-log-viewer"
 
 [lib]
 name = "gorgon_chat"

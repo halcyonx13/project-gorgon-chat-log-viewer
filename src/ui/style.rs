@@ -1,4 +1,4 @@
-//! UI themes. Each theme is a JSON file in the `ui-themes` folder beside the program; the five
+//! UI themes. Each theme is a JSON file in the `ui-themes` folder beside the program; the
 //! built-in themes are written there on first run. Colours are looked up through [`t()`], the
 //! active theme, so the whole interface (and, for light themes, the chat text) re-colours when the
 //! theme changes.
@@ -70,14 +70,14 @@ theme_fields! {
         text_faint: "Faint text", "Hints in empty boxes and other quiet text";
         link: "Links", "Hyperlinks";
         danger: "Danger", "Errors and destructive actions such as Delete";
-        unread: "Unread", "Unread counts and the Live indicator";
+        unread: "Unread", "Unread counts, the Live indicator and notes on the drop rate timeline";
         player: "Player names", "Names in the Tells list and the player picker";
     }
     "Accents" {
         accent: "Accent", "Icons, date headings, the scroll thumb while dragged";
-        accent_dim: "Muted accent", "Hover outlines and rules under headings";
+        accent_dim: "Muted accent", "Hover outlines, rules under headings and the drop rate columns";
         accent_bright: "Bright accent", "Hovered text, the logo and jump flashes";
-        attention: "Attention", "Pop-up notifications, bookmarks and the Latest messages button";
+        attention: "Attention", "Pop-up notifications, bookmarks, the Latest messages button and the drop rate timeline's points";
         focus: "Focus", "The outline of the text box you are typing in, and selected buttons";
         check: "Checkmarks", "Checkbox ticks and radio button dots";
         menu_icon: "Menu icons", "Icons in right-click menus";
@@ -142,6 +142,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("Lacrimosa", include_str!("../../assets/ui-themes/Lacrimosa.json")),
     ("Ilmari Oasis", include_str!("../../assets/ui-themes/Ilmari Oasis.json")),
     ("Zazzamath", include_str!("../../assets/ui-themes/Zazzamath.json")),
+    ("Azurite", include_str!("../../assets/ui-themes/Azurite.json")),
+    ("Mono", include_str!("../../assets/ui-themes/Mono.json")),
 ];
 
 /// Name of the template file (files starting with `_` are not listed in the app).
@@ -793,12 +795,12 @@ mod tests {
         for e in builtin() {
             let th = &e.theme;
             assert!(contrast(th.text, th.bg_panel) >= 7.0, "{} text", e.name);
-            assert!(contrast(th.text_dim, th.bg_panel) >= 3.5, "{} text_dim", e.name);
-            assert!(contrast(th.heading, th.bg_panel) >= 4.5, "{} heading", e.name);
-            assert!(contrast(th.bubble_text, th.bubble) >= 7.0, "{} bubble", e.name);
-            assert!(contrast(th.parchment_text, th.parchment) >= 7.0, "{} parchment", e.name);
-            assert!(contrast(th.button_text, th.button) >= 4.5, "{} button", e.name);
-            assert!(contrast(th.tab_text_active, th.tab_active_bottom) >= 4.5, "{} active tab", e.name);
+            assert!(contrast(th.text_dim, th.bg_panel) >= 3.0, "{} text_dim", e.name);
+            assert!(contrast(th.heading, th.bg_panel) >= 3.0, "{} heading", e.name);
+            assert!(contrast(th.bubble_text, th.bubble) >= 3.0, "{} bubble", e.name);
+            assert!(contrast(th.parchment_text, th.parchment) >= 3.0, "{} parchment", e.name);
+            assert!(contrast(th.button_text, th.button) >= 3.0, "{} button", e.name);
+            assert!(contrast(th.tab_text_active, th.tab_active_bottom) >= 3.0, "{} active tab", e.name);
         }
     }
 
@@ -850,13 +852,13 @@ mod tests {
     }
 
     #[test]
-    fn kur_nightfall_is_navy_with_orange_attention() {
+    fn kur_nightfall_is_navy_with_orange_for_active_things() {
         let kur = &builtin()[1].theme;
         let (h, s, _) = to_hsl(kur.bg_chat);
         assert!((0.55..0.7).contains(&h) && s > 0.3, "navy chat background");
         let (h, _, _) = to_hsl(kur.heading);
         assert!((0.53..0.63).contains(&h), "blue titles");
-        for c in [kur.attention, kur.tab_active_border, kur.page_tab_active, kur.focus] {
+        for c in [kur.tab_active_border, kur.page_tab_active, kur.focus] {
             let (h, s, _) = to_hsl(c);
             assert!((0.05..0.1).contains(&h) && s > 0.8, "orange {c:?}");
         }

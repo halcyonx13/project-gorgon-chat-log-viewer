@@ -16,8 +16,8 @@ const UNITS: [(u32, &str); 4] = [(1, "Minute"), (10, "10 minutes"), (30, "30 min
 const MAX_COLUMNS: usize = 5000;
 
 type ReportKey = (u32, u32, String, usize, bool);
-/// (item, item list loaded, store generation, gap, hour)
-type BlocksKey = (String, bool, u64, u32, i64);
+/// (item, item list loaded, store generation, gap, shortest, hour)
+type BlocksKey = (String, bool, u64, u32, u32, i64);
 
 /// How far back collection periods are listed.
 const BLOCK_DAYS: i64 = 30;
@@ -42,7 +42,8 @@ pub struct DropsWindow {
     cursor: usize,
     open: bool,
     report: Option<(ReportKey, Report)>,
-    blocks: Option<(BlocksKey, Vec<Block>)>,
+    /// Collection periods to list, and how many were too short.
+    blocks: Option<(BlocksKey, Vec<Block>, usize)>,
     /// Developer aid: choose this item once the list has loaded.
     pub demo_item: Option<String>,
     /// Developer aid: scroll the page down this far.
@@ -438,12 +439,17 @@ impl App {
         let th = style::t();
         let now = time::now_utc();
         let gap = self.settings.drops.gap_minutes.max(1);
-        let key = (item.clone(), self.drops.db.is_some(), store.generation, gap, now / 3600);
-        if self.drops.blocks.as_ref().is_none_or(|(k, _)| *k != key) {
+        let least = self.settings.drops.min_block_minutes;
+        let key = (item.clone(), self.drops.db.is_some(), store.generation, gap, least, now / 3600);
+        if self.drops.blocks.as_ref().is_none_or(|(k, ..)| *k != key) {
             let target = self.drops.target(&item);
-            let b = drops::blocks(store, &target, now - BLOCK_DAYS * 86400, gap as i64 * 60);
-            self.drops.blocks = Some((key, b));
+            let mut b = drops::blocks(store, &target, now - BLOCK_DAYS * 86400, gap as i64 * 60);
+            let found = b.len();
+            b.retain(|b| b.secs() >= least as i64 * 60);
+            let hidden = found - b.len();
+            self.drops.blocks = Some((key, b, hidden));
         }
+        let hidden = self.drops.blocks.as_ref().map_or(0, |b| b.2);
         let blocks = std::mem::take(&mut self.drops.blocks.as_mut().unwrap().1);
         let chosen = blocks.iter().position(|b| Some(b.first) == first && Some(b.last) == last);
         let mut pick = None;
@@ -454,8 +460,18 @@ impl App {
                 cancel = true;
             }
         });
+        if hidden > 0 {
+            let s = if hidden == 1 { "" } else { "s" };
+            ui.label(style::subtle(format!(
+                "{} period{s} under {} not shown. Change this in Settings → General.",
+                fmt_num(hidden),
+                fmt_span(least as i64 * 60)
+            )));
+        }
         if blocks.is_empty() {
-            ui.label(style::subtle(format!("None collected in the last {BLOCK_DAYS} days.")));
+            if hidden == 0 {
+                ui.label(style::subtle(format!("None collected in the last {BLOCK_DAYS} days.")));
+            }
         } else {
             ui.label(style::subtle(format!(
                 "The last {BLOCK_DAYS} days, newest at the bottom. Taller is longer. Click one to use it."
@@ -464,7 +480,7 @@ impl App {
             const LEAST: f32 = 44.0;
             let longest = blocks.iter().map(|b| b.secs()).max().unwrap_or(0).max(60) as f32 / 60.0;
             let per_minute = (260.0 / longest).min(2.0);
-            egui::ScrollArea::vertical()
+            let list = egui::ScrollArea::vertical()
                 .id_salt(("drop-blocks", &item))
                 .max_height(320.0)
                 .min_scrolled_height(320.0)
@@ -493,6 +509,11 @@ impl App {
                         }
                     }
                 });
+            // At either end of the list the wheel stops, instead of moving on to the page.
+            let area = list.inner_rect.with_max_x(ui.max_rect().right());
+            if list.content_size.y > list.inner_rect.height() && ui.rect_contains_pointer(area) {
+                ui.input_mut(|i| i.smooth_scroll_delta.y = 0.0);
+            }
         }
         if let Some(b) = pick.map(|i| &blocks[i]) {
             self.settings.drops.start = Self::drop_at(store, b.first);
@@ -792,7 +813,8 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
         let resp = ui.interact(hit, ui.scope_id().with(("drop-point", i)), Sense::hover());
         // A thin ring of background separates the point from the line.
         p.circle_filled(at, rad + 2.0, bg);
-        p.circle_filled(at, rad, if resp.hovered() { th.accent_bright } else { th.accent });
+        let col = if resp.hovered() { style::mix(th.attention, th.text, 0.35) } else { th.attention };
+        p.circle_filled(at, rad, col);
         p.text(
             pos2(c.x, y - rad - 3.0),
             Align2::CENTER_BOTTOM,
@@ -812,12 +834,8 @@ fn timeline(ui: &mut egui::Ui, r: &Report, tf: &TimeFmt) {
         });
     }
 
-    // Notes: rings in the theme's first accent that is clearly not the points' colour.
-    let differs = |c: &Color32| {
-        let d = |a: u8, b: u8| a.abs_diff(b) as u32;
-        d(c.r(), th.accent.r()) + d(c.g(), th.accent.g()) + d(c.b(), th.accent.b()) > 140
-    };
-    let ring = [th.attention, th.heading, th.link].into_iter().find(differs).unwrap_or(th.text);
+    // Notes: rings, so they differ from the points in shape as well as colour.
+    let ring = th.unread;
     let ny = rect.top() + 14.0;
     const NOTE_R: f32 = 10.0;
     let events: Vec<(f32, u32)> = r.notes.iter().map(|n| (x_of(n.utc), 1)).collect();
@@ -901,7 +919,7 @@ fn columns(ui: &mut egui::Ui, r: &Report, bin: i64, tf: &TimeFmt) {
                     let col = Rect::from_min_max(pos2(x + 1.0, y_of(bins[i])), pos2(x + w - 1.0, base));
                     let round = (w * 0.3).min(4.0) as u8;
                     let round = CornerRadius { nw: round, ne: round, sw: 0, se: 0 };
-                    p.rect_filled(col, round, if at == Some(i) { th.accent_bright } else { th.accent });
+                    p.rect_filled(col, round, if at == Some(i) { style::mix(th.accent_dim, th.text, 0.35) } else { th.accent_dim });
                     // Values on the columns when there's room for them.
                     if w >= 8.0 + 7.0 * bins[i].to_string().len() as f32 && bins.len() <= 30 {
                         p.text(

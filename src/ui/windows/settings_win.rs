@@ -242,6 +242,13 @@ impl App {
                 self.settings.drops.gap_minutes = crate::settings::DropSettings::default().gap_minutes;
             }
         });
+        ui.horizontal(|ui| {
+            ui.label("Hide collection periods shorter than");
+            ui.add(egui::DragValue::new(&mut self.settings.drops.min_block_minutes).range(0..=1440).suffix(" minutes"));
+            if ui.button("↺ Default").clicked() {
+                self.settings.drops.min_block_minutes = crate::settings::DropSettings::default().min_block_minutes;
+            }
+        });
     }
 
     fn settings_appearance(&mut self, ui: &mut egui::Ui) {

@@ -29,6 +29,7 @@ struct Driver {
     time: f64,
     shapes: Vec<(Rect, Shape)>,
     copied: Option<String>,
+    height: f32,
 }
 
 impl Driver {
@@ -42,7 +43,7 @@ impl Driver {
         settings.timezone = Some("UTC".into());
         settings.tabs = vec![crate::settings::ChatTab::universal(1)];
         let app = App::build(&ctx, settings, true, source.clone());
-        let mut d = Self { ctx, app, time: 0.0, shapes: Vec::new(), copied: None };
+        let mut d = Self { ctx, app, time: 0.0, shapes: Vec::new(), copied: None, height: 1400.0 };
         for _ in 0..200 {
             d.frame(vec![]);
             if d.app.store.is_some() {
@@ -58,7 +59,7 @@ impl Driver {
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1500.0, 1400.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1500.0, self.height))),
             time: Some(self.time),
             events,
             ..Default::default()
@@ -323,6 +324,13 @@ fn collection_periods_can_be_picked() {
     d.wait_for("Cotton Shirt");
     d.key(Key::Enter);
 
+    // Periods under 5 minutes are left out unless the setting says otherwise.
+    assert!(d.find("2h  ·  10 items").is_some() && d.find("Under a minute  ·").is_none());
+    assert!(d.find("1 period under 5 minutes not shown").is_some());
+    d.app.settings.drops.min_block_minutes = 0;
+    d.settle();
+    assert!(d.find("not shown").is_none());
+
     // The newest is at the bottom, and the list opens there.
     let y = |t: &str| d.at(t).y;
     assert!(y("2h  ·  10 items") < y("2 days 18 hours between"));
@@ -340,6 +348,23 @@ fn collection_periods_can_be_picked() {
     assert_eq!(d.app.settings.drops.start.as_ref().map(|s| s.1), Some(4));
     assert_eq!(d.app.settings.drops.end.as_ref().map(|s| s.1), Some(9));
     assert!(d.find("Per hour").is_some() && d.find("estimated").is_none(), "2 hours is not an estimate");
+    // The list keeps the wheel to itself, even at its end; elsewhere it scrolls the page.
+    d.height = 700.0;
+    d.settle();
+    let title = d.at("Collection periods");
+    let over = d.at("2h  ·  10 items");
+    for _ in 0..4 {
+        d.wheel(over, -500.0);
+    }
+    assert!(d.find("5 hours 10 minutes ago").is_some(), "the list is at its end");
+    assert_eq!(d.at("Collection periods"), title, "the page stayed where it was");
+    d.wheel(d.at("Time range"), -100.0);
+    assert!(d.find("Collection periods").is_none_or(|p| p.y < title.y - 50.0));
+    d.wheel(d.at("Time range"), 500.0);
+    assert_eq!(d.at("Collection periods"), title);
+    d.height = 1400.0;
+    d.settle();
+    d.wheel(d.at("Under a minute  ·  6 items"), 600.0);
     d.click("40m  ·  9 items");
     assert!(d.find("Per hour (estimated)").is_some() && d.find("≈ 13.50").is_some());
     d.click("Cancel selection");

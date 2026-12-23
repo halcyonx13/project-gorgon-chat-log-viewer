@@ -5,12 +5,14 @@ A fast, native chat log viewer for [Project Gorgon](https://projectgorgon.com), 
 in-game chat (your colours, your chat tabs) and handles years of logs: 1.4 million lines load in under
 a second and global search takes a few milliseconds.
 
+![The chat page, with tabs, area changes and coloured channels](docs/screenshot.png)
+
 This is an unofficial fan project, not affiliated with Elder Game.
 
 ## Download
 
 Get the newest version for Windows, Linux or macOS from the
-[releases page](https://github.com/halcyonx13/pg-chat-log-viewer/releases), unpack it anywhere and run
+[releases page](https://github.com/halcyonx13/project-gorgon-chat-log-viewer/releases), unpack it anywhere and run
 `pg-chat-log-viewer`. Keep it in a folder you can write to: your themes are saved beside it.
 
 The programs aren't signed, so the system may warn you the first time:
@@ -49,9 +51,9 @@ The app never writes to `GorgonSettings.txt`. Its own settings live in
 
 Themes are JSON files in two folders beside the program, created on first run:
 
-- `ui-themes/` — interface themes (the five built-in ones plus yours). Colours are `#RRGGBB` or
+- `ui-themes/` — interface themes (the seven built-in ones plus yours). Colours are `#RRGGBB` or
   `#RRGGBBAA`; any colour a file leaves out comes from Gorgonesque (dark) or Ilmari Oasis (light).
-- `chat-themes/` — chat colour schemes (Project Gorgon defaults, Monochrome, Focused, and any you save).
+- `chat-themes/` — chat colour schemes (Project Gorgon defaults, Monochrome, Focused, Moon, Gentle, and any you save).
   Schemes saved in `settings.json` by earlier versions are moved here on first start (a copy of the old
   settings is kept as `settings.before-chat-themes.json`).
 
@@ -70,10 +72,12 @@ the app. Edits made in these folders (or saved from the designer) are picked up 
   above the global search bar. Esc on any page returns to the chat; Esc closes dialogs.
 - **Themes** (Settings → Appearance): *Gorgonesque* (the game's own browns, cream and orange), *Kur Nightfall*
   (deep navy and blue, orange only for what needs attention), *Lacrimosa* (greys and silver, blood red), *Ilmari Oasis* (light: sand
-  and ochre, oasis green and blue) and *Zazzamath* (light: warm greys, magenta). Light themes darken chat colours
+  and ochre, oasis green and blue), *Zazzamath* (light: warm greys, magenta), *Azurite* (greys, steel blue) and *Mono* (black,
+  white and greys only). Light themes darken chat colours
   automatically so every channel stays readable.
 - **In-game look** — timestamps, `[Channel]` tags, bold player names, item/recipe links on their own line,
-  coloured with your game colours, PG defaults, *Monochrome*, *Focused*, or your own schemes
+  coloured with your game colours, PG defaults, *Monochrome*, *Focused*, *Moon* (dark pastels),
+  *Gentle* (low contrast), or your own schemes
   (Settings → Chat colours). Custom colours can be saved under a name, renamed and deleted; each `[JSON]` event type
   and (optionally) all channel tags have their own colour.
 - **Your chat tabs** imported from `UICHAT_TABS` (plus the universal *Chat* tab). Right-click a tab to edit
@@ -108,7 +112,7 @@ the app. Edits made in these folders (or saved from the designer) are picked up 
   substring/fuzzy search covers the open file or, with *All chat logs*, every file.
 - **Drop rates** — choose an item, then right-click any message and pick *Drop Rate Start* and *Drop Rate End*.
   Or pick a *collection period* from the last 30 days: the list groups pickups that are no more than 30 minutes
-  apart (change this in Settings → General). Rates worked out from less than a minute or an hour are marked as
+  apart and leaves out periods under 5 minutes (change both in Settings → General). Rates worked out from less than a minute or an hour are marked as
   estimates. The report shows the total collected, the rate per minute and hour, a timeline (tells you send to yourself
   appear on it as notes), a chart per minute / 10 minutes / 30 minutes / hour, the enemies fought, the zones, and
   a text version to copy. Everything that enters the inventory counts, including items taken out of storage.

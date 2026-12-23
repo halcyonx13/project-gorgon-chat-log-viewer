@@ -232,11 +232,13 @@ pub struct DropSettings {
     pub bin_minutes: u32,
     /// Minutes without a pickup that end a collection period.
     pub gap_minutes: u32,
+    /// Collection periods shorter than this many minutes aren't listed.
+    pub min_block_minutes: u32,
 }
 
 impl Default for DropSettings {
     fn default() -> Self {
-        Self { item: None, start: None, end: None, bin_minutes: 10, gap_minutes: 30 }
+        Self { item: None, start: None, end: None, bin_minutes: 10, gap_minutes: 30, min_block_minutes: 5 }
     }
 }
 

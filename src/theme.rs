@@ -1,6 +1,5 @@
 //! Chat colour schemes ("chat themes"). Each scheme is a JSON file in the `chat-themes` folder
-//! beside the program; Project Gorgon defaults, Monochrome and Focused are written there on first
-//! run. "My game colours" is built from GorgonSettings.txt instead of a file.
+//! beside the program; the built-in schemes are written there on first run. "My game colours" is built from GorgonSettings.txt instead of a file.
 
 use crate::gorgon::GorgonSettings;
 use egui::Color32;
@@ -417,7 +416,7 @@ pub struct ChatScheme {
 }
 
 /// Schemes shipped with the app; they can't be edited in the app (duplicate them instead).
-pub const BUILTIN_SCHEMES: [&str; 3] = ["Project Gorgon defaults", "Monochrome", "Focused"];
+pub const BUILTIN_SCHEMES: [&str; 5] = ["Project Gorgon defaults", "Monochrome", "Focused", "Moon", "Gentle"];
 
 /// Name of the template file (files starting with `_` are not listed in the app).
 pub const TEMPLATE_FILE: &str = "_TEMPLATE.json";
@@ -429,6 +428,7 @@ pub fn builtin_schemes() -> Vec<ChatScheme> {
         palette,
         file: None,
     };
+    let file = |json| parse_scheme(json).expect("built-in chat colour scheme");
     vec![
         make(BUILTIN_SCHEMES[0], "The game's out-of-the-box colours", pg_defaults()),
         make(
@@ -437,6 +437,8 @@ pub fn builtin_schemes() -> Vec<ChatScheme> {
             monochrome(),
         ),
         make(BUILTIN_SCHEMES[2], "Grey everywhere except player names and what they say, in a soft red", focused()),
+        file(include_str!("../assets/chat-themes/Moon.json")),
+        file(include_str!("../assets/chat-themes/Gentle.json")),
     ]
 }
 
@@ -647,6 +649,7 @@ mod tests {
         for info in KEYS {
             assert!(info.key == K_TAG || d.contains_key(info.key), "no default for {}", info.key);
         }
+        assert_eq!(builtin_schemes().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), BUILTIN_SCHEMES);
         for s in builtin_schemes() {
             let back = parse_scheme(&scheme_json(&s)).unwrap();
             assert_eq!(back.name, s.name);

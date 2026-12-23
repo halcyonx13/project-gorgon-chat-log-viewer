@@ -22,17 +22,17 @@ Themes are JSON files in a `ui-themes` folder **beside the program** (next to `p
 
 | File | What it is |
 |---|---|
-| `Gorgonesque.json`, `Kur Nightfall.json`, `Lacrimosa.json`, `Ilmari Oasis.json`, `Zazzamath.json` | The five built-in themes. |
+| `Gorgonesque.json`, `Kur Nightfall.json`, `Lacrimosa.json`, `Ilmari Oasis.json`, `Zazzamath.json`, `Azurite.json`, `Mono.json` | The seven built-in themes. |
 | `_TEMPLATE.json` | Every colour key with a description of what it colours. Not listed in the app. |
 | any other `*.json` | Your own themes. |
 
-- **First run:** if the `ui-themes` folder doesn't exist, the app creates it and writes the five built-in
+- **First run:** if the `ui-themes` folder doesn't exist, the app creates it and writes the seven built-in
   themes into it. It writes `_TEMPLATE.json` whenever that file is missing.
 - **Hidden files:** files whose names start with `_` are never listed, and neither are files that don't
   end in `.json`.
 - **Built-in themes are ordinary files.** Edit one and the app uses your edit. Delete one and it disappears
   from the list. The app writes them again only if the whole folder is deleted.
-- **If nothing loads** (the folder is empty or no file is valid), the app falls back to the five built-in
+- **If nothing loads** (the folder is empty or no file is valid), the app falls back to the seven built-in
   themes compiled into the program. Their source files are in `assets/ui-themes/` in the project.
 - **Which theme is chosen** is stored by name in `settings.json` as `"ui_theme"` (for example
   `"ui_theme": "Lacrimosa"`).
@@ -109,7 +109,7 @@ The file is skipped and a notification outlined in red names it and the reason, 
   order is used and the other is skipped with a notification.
 - **The file name doesn't matter** to the app. The designer names files after the theme, replacing
   characters that aren't allowed in file names with `_`.
-- **Order in Settings:** the five built-in themes first, in their usual order, then the rest
+- **Order in Settings:** the seven built-in themes first, in their usual order, then the rest
   alphabetically by name.
 - **Choosing by name:** the name in `settings.json` is matched the same forgiving way. If no theme matches
   exactly, the first one whose name starts with it is used, and failing that the first theme in the list.
@@ -143,17 +143,17 @@ shows. "What it colours" lists where the colour appears in the viewer.
 | `text_faint` | Faint text | Hints in empty text boxes, "No messages" in empty lists, line numbers and file details in Raw logs, the status bar's "Paused" and "Auto-scroll off". |
 | `link` | Links | Hyperlinks. The viewer currently has none, so this colour only shows in the theme-card previews and the designer. |
 | `danger` | Danger | Delete buttons and menu entries, Perma-hide, error messages, the outline of error notifications. |
-| `unread` | Unread | Names of chat tabs with unread messages, the Tells unread badge, the "Live" and "Auto-scroll" indicators, the ✔ lines in the first-run setup. |
+| `unread` | Unread | Names of chat tabs with unread messages, the Tells unread badge, the "Live" and "Auto-scroll" indicators, the ✔ lines in the first-run setup, the rings for notes on the drop rate timeline. |
 | `player` | Player names | Player names in the Tells list and the player picker. |
 
 ### Accents
 
 | Key | Designer label | What it colours |
 |---|---|---|
-| `accent` | Accent | The points and columns of the drop rate charts and (blended into the card) its collection periods, the `+` new-tab button, the Ctrl+F icon, the chat scroll bar handle while hovered or dragged, the "Glow" arrival animation, system senders in the Tells list, the outline of an open drop-down. |
-| `accent_dim` | Muted accent | Outlines of controls under the mouse, the lines either side of date headings in the chat, the logo plate's outline, the selected conversation's outline, hovered combat figures. |
+| `accent` | Accent | The drop rate calculator's collection periods (blended into the card), the `+` new-tab button, the Ctrl+F icon, the chat scroll bar handle while hovered or dragged, the "Glow" arrival animation, system senders in the Tells list, the outline of an open drop-down. |
+| `accent_dim` | Muted accent | The columns of the drop rate chart. Outlines of controls under the mouse, the lines either side of date headings in the chat, the logo plate's outline, the selected conversation's outline, hovered combat figures. |
 | `accent_bright` | Bright accent | Text and icons of controls under the mouse, the logo rune, the outline of the current search match, the flash when jumping to a message, hovered chip outlines, the selected log file's name, highlighted values in Settings (font name, time zone). |
-| `attention` | Attention | The rings for notes on the drop rate timeline (`heading`, then `link`, if it's too close to `accent`), the outline of pop-up notifications, bookmark markers, the bar beside a multi-line selection and the outline of a single selected line, the "Latest messages" button. |
+| `attention` | Attention | The points on the drop rate timeline, the outline of pop-up notifications, bookmark markers, the bar beside a multi-line selection and the outline of a single selected line, the "Latest messages" button. |
 | `focus` | Focus | The outline of the text box you're typing in; the text of selected list items (fonts, time zones, drop-down entries) and of selected text; the outline of a button while it's pressed; the outline of the chosen theme card. |
 | `check` | Checkmarks | Ticks in checkboxes and dots in radio buttons. |
 | `menu_icon` | Menu icons | The icon at the start of each right-click menu entry. |
@@ -354,7 +354,8 @@ The `dark` flag does more than describe the theme:
   - You can delete the `_readme` and `_help` sections and any colours you don't change.
   - Save, then pick the theme in Settings → Appearance.
 
-The built-in themes are tested to meet these contrast ratios. They're a good target for your own:
+These contrast ratios are good targets for your own theme. The built-in themes are tested to reach 7:1 for main
+text and at least 3:1 for the rest:
 
 | Text | Background | At least |
 |---|---|---|
